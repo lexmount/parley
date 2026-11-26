@@ -1028,6 +1028,17 @@ impl<'a, B: Brush> BreakLines<'a, B> {
     /// Computes the next line in the paragraph. Returns the advance and size
     /// (width and height for horizontal layouts) of the line.
     pub fn break_next(&mut self) -> Option<YieldData> {
+        self.break_next_with_wrap_override(false)
+    }
+
+    /// Computes the next line with emergency wrapping enabled. This lets an
+    /// embedder reserve room for an ellipsis even when `overflow-wrap` is
+    /// normal. Regular break opportunities still take precedence.
+    pub fn break_next_with_emergency_wrap(&mut self) -> Option<YieldData> {
+        self.break_next_with_wrap_override(true)
+    }
+
+    fn break_next_with_wrap_override(&mut self, emergency_wrap: bool) -> Option<YieldData> {
         assert!(
             self.state.layout_max_advance == f32::INFINITY
                 || self.state.line_max_advance - self.state.layout_max_advance < 1.0
@@ -1172,7 +1183,7 @@ impl<'a, B: Brush> BreakLines<'a, B> {
                             }
                         } else if
                         // This text can contribute "emergency" line breaks.
-                        style.overflow_wrap != OverflowWrap::Normal
+                        (emergency_wrap || style.overflow_wrap != OverflowWrap::Normal)
                         && text_wrap_mode == TextWrapMode::Wrap
                         // If we're at the start of the line, this particular atom will never fit, so it's not a valid emergency break opportunity.
                         && self.state.line.x != 0.0
