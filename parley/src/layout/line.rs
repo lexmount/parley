@@ -11,7 +11,7 @@ use crate::style::Brush;
 use crate::{BaselineShift, InlineBox, InlineBoxKind};
 
 use core::ops::Range;
-use parley_engine::{Atom, Atoms, Glyph};
+use parley_engine::{Atom, Atoms, Glyph, ShapedSlice};
 
 /// Line in a text layout.
 #[derive(Copy, Clone)]
@@ -198,6 +198,7 @@ impl<'a, B: Brush> Line<'a, B> {
             item_index: 0,
             atoms: None,
             offset: 0.,
+            unpainted_advance: 0.,
         }
     }
 }
@@ -332,6 +333,7 @@ pub struct GlyphRun<'a, B: Brush> {
     /// Both bounds are atom boundaries, as glyph runs must span full ligatures.
     shaped_clusters: Range<u32>,
     offset: f32,
+    cluster_offset: f32,
     baseline: f32,
     advance: f32,
 }
@@ -387,6 +389,48 @@ impl<'a, B: Brush> GlyphRun<'a, B> {
             g
         })
     }
+
+    /// Returns each glyph-bearing atom's first logical cluster and its positioned inline start.
+    ///
+    /// The clusters are yielded in visual order and cover all glyphs in this run. A
+    /// ligature is positioned at its visual start, even in right-to-left text.
+    /// Offsets include line alignment and spacing, and are relative to the layout origin.
+    /// Use [`Cluster::unspaced_glyphs`] to position the atom's own glyphs.
+    pub fn positioned_glyph_clusters(
+        &self,
+    ) -> impl Iterator<Item = (Cluster<'a, B>, f32)> + Clone + use<'a, B> {
+        let run = self.run;
+        let slice = run.full_slice().narrow(self.shaped_clusters.clone());
+        let mut atoms = AtomIter::new(run, slice);
+        let mut offset = self.cluster_offset;
+        core::iter::from_fn(move || {
+            loop {
+                let atom = atoms.peek()?;
+                atoms.consume();
+                let gaps = atoms.spacing.gaps(&atom);
+                let position = offset + gaps.before;
+                offset += atom.advance() + gaps.total();
+                if atom
+                    .shaped_clusters()
+                    .iter()
+                    .any(|cluster| cluster.glyph_len() != 0)
+                {
+                    let grapheme = atom
+                        .graphemes_start()
+                        .next()
+                        .expect("an atom has a grapheme");
+                    return Some((
+                        Cluster {
+                            run,
+                            atom,
+                            grapheme,
+                        },
+                        position,
+                    ));
+                }
+            }
+        })
+    }
 }
 
 /// Peekable iterator over the atoms of a run in visual order, resumable across
@@ -405,8 +449,7 @@ struct AtomIter<'a> {
 }
 
 impl<'a> AtomIter<'a> {
-    fn new<B: Brush>(run: Run<'a, B>) -> Self {
-        let slice = run.line_slice();
+    fn new<B: Brush>(run: Run<'a, B>, slice: ShapedSlice<'a>) -> Self {
         let is_rtl = run.is_rtl();
         Self {
             atoms: if is_rtl {
@@ -463,6 +506,8 @@ struct GlyphRunIter<'a, B: Brush> {
     /// not yet yielded as part of a glyph run. `None` before entering a run.
     atoms: Option<AtomIter<'a>>,
     offset: f32,
+    // Layout clusters also advance over items that emit no glyphs.
+    unpainted_advance: f32,
 }
 
 impl<'a, B: Brush> Iterator for GlyphRunIter<'a, B> {
@@ -484,6 +529,8 @@ impl<'a, B: Brush> Iterator for GlyphRunIter<'a, B> {
                     self.item_index += 1;
                     if inline_box.kind == InlineBoxKind::InFlow {
                         self.offset += inline_box.width;
+                    } else {
+                        self.unpainted_advance += inline_box.width;
                     }
                     return Some(PositionedLayoutItem::InlineBox(PositionedInlineBox {
                         x,
@@ -499,22 +546,24 @@ impl<'a, B: Brush> Iterator for GlyphRunIter<'a, B> {
                     // TODO: style indices are taken from the atom's first character, matching
                     // `Cluster::style_index`. We could get the style index from `parley_engine`'s
                     // `ShapedCluster` instead, which would be somewhat finer-grained.
-                    let atoms = self.atoms.get_or_insert_with(|| AtomIter::new(run));
+                    let atoms = self
+                        .atoms
+                        .get_or_insert_with(|| AtomIter::new(run, run.line_slice()));
 
                     // Styles are uniform within an atom, so glyph runs always end on atom
                     // boundaries and the iterator only needs to resume at atom granularity.
                     // Atoms without glyphs don't take part.
                     let mut advance = 0.0;
                     let mut glyph_count = 0;
-                    // The style index and shaped cluster range of the glyph run being accumulated.
-                    let mut glyph_run: Option<(u16, Range<u32>)> = None;
+                    // Style, cluster range, and preceding layout-only advance.
+                    let mut glyph_run: Option<(u16, Range<u32>, f32)> = None;
                     while let Some(atom) = atoms.peek() {
                         let (atom_glyph_count, atom_advance) = atoms.measure(&atom);
                         if atom_glyph_count != 0 {
                             let atom_style_index = atom.characters()[0].style_index;
                             let atom_clusters = atom.shaped_clusters_range();
                             match &mut glyph_run {
-                                Some((style_index, shaped_clusters)) => {
+                                Some((style_index, shaped_clusters, _)) => {
                                     if *style_index != atom_style_index {
                                         break;
                                     }
@@ -525,29 +574,38 @@ impl<'a, B: Brush> Iterator for GlyphRunIter<'a, B> {
                                     shaped_clusters.end =
                                         shaped_clusters.end.max(atom_clusters.end);
                                 }
-                                None => glyph_run = Some((atom_style_index, atom_clusters)),
+                                None => {
+                                    glyph_run = Some((
+                                        atom_style_index,
+                                        atom_clusters,
+                                        self.unpainted_advance,
+                                    ));
+                                }
                             }
                             glyph_count += atom_glyph_count;
                             advance += atom_advance;
+                        } else {
+                            self.unpainted_advance += atoms.spacing.atom_advance(&atom);
                         }
                         atoms.consume();
                     }
 
-                    if let Some((style_index, shaped_clusters)) = glyph_run {
+                    if let Some((style_index, shaped_clusters, preceding_unpainted)) = glyph_run {
                         debug_assert_eq!(
                             run.glyphs_in(shaped_clusters.clone()).count(),
                             glyph_count,
                             "The calculated shaped cluster range of this glyph run must hold exactly the number of glyphs we counted above."
                         );
-                        let offset = self.offset;
+                        let offset = self.offset
+                            + self.line.data.metrics.inline_min_coord
+                            + self.line.data.metrics.offset;
                         self.offset += advance;
                         return Some(PositionedLayoutItem::GlyphRun(GlyphRun {
                             run,
                             style_index,
                             shaped_clusters,
-                            offset: offset
-                                + self.line.data.metrics.inline_min_coord
-                                + self.line.data.metrics.offset,
+                            offset,
+                            cluster_offset: offset + preceding_unpainted,
                             baseline: self.line.style_baseline(style_index),
                             advance,
                         }));

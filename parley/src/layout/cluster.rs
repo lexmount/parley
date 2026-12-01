@@ -6,6 +6,7 @@ use crate::layout::data::BreakReason;
 use crate::layout::layout::Layout;
 use crate::layout::line::{Line, LineItem};
 use crate::layout::run::Run;
+use crate::layout::spacing::EffectiveSpacing;
 use crate::style::Brush;
 
 use core::ops::Range;
@@ -240,9 +241,27 @@ impl<'a, B: Brush> Cluster<'a, B> {
     /// cluster: for a ligature, the ligature start yields all of the ligature's glyphs and the
     /// continuations yield none.
     pub fn glyphs(&self) -> impl Iterator<Item = Glyph> + Clone + use<'a, B> {
+        self.glyphs_with_spacing(self.run.line_spacing())
+    }
+
+    /// Returns the shaped glyphs before word spacing, letter spacing, and justification.
+    ///
+    /// Glyph ownership matches [`Self::glyphs`]: a ligature's first logical cluster
+    /// yields all of its glyphs, and its continuations yield none.
+    pub fn unspaced_glyphs(&self) -> impl Iterator<Item = Glyph> + Clone + use<'a, B> {
+        self.glyphs_with_spacing(EffectiveSpacing::ZERO)
+    }
+
+    fn glyphs_with_spacing(
+        &self,
+        spacing: EffectiveSpacing,
+    ) -> impl Iterator<Item = Glyph> + Clone + use<'a, B> {
         self.grapheme
             .is_atom_start()
-            .then(|| self.run.glyphs_in(self.atom.shaped_clusters_range()))
+            .then(|| {
+                self.run
+                    .glyphs_with_spacing(self.atom.shaped_clusters_range(), spacing)
+            })
             .into_iter()
             .flatten()
     }

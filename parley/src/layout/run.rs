@@ -258,10 +258,18 @@ impl<'a, B: Brush> Run<'a, B> {
     /// `shaped_clusters` indexes into the shaped run this [`Run`] belongs to, and must be
     /// atom-aligned.
     pub(crate) fn glyphs_in(self, shaped_clusters: Range<u32>) -> Glyphs<'a> {
+        self.glyphs_with_spacing(shaped_clusters, self.line_spacing())
+    }
+
+    pub(crate) fn glyphs_with_spacing(
+        self,
+        shaped_clusters: Range<u32>,
+        spacing: EffectiveSpacing,
+    ) -> Glyphs<'a> {
         Glyphs::new(
             self.full_slice().narrow(shaped_clusters),
             self.is_rtl(),
-            self.line_spacing(),
+            spacing,
         )
     }
 }

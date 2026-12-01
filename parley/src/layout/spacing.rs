@@ -153,6 +153,8 @@ pub(crate) struct EffectiveSpacing {
 }
 
 impl EffectiveSpacing {
+    pub(crate) const ZERO: Self = Self::new(Spacing::new(0., 0.), Justification::NONE);
+
     /// The combined [`Spacing`] and [`Justification`] effective for a run.
     ///
     /// To measure text for purposes like line breaking, pass [`Justification::NONE`].

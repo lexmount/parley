@@ -4,7 +4,7 @@
 use super::utils::fonts::{FONT_FAMILY_LIST, create_font_context};
 use crate::{
     Alignment, AlignmentOptions, BaseDirection, FontFamily, IndentOptions, InlineBox,
-    InlineBoxKind, Layout, LayoutContext, TextStyle, VerticalAlign,
+    InlineBoxKind, Layout, LayoutContext, PositionedLayoutItem, TextStyle, VerticalAlign,
 };
 
 fn inline_box(id: u64, index: usize, width: f32) -> InlineBox {
@@ -39,6 +39,95 @@ fn assert_positions_match(layout: &Layout<()>) {
 
 fn position_key((cluster, offset): (crate::Cluster<'_, ()>, f32)) -> (crate::ClusterPath, u32) {
     (cluster.path(), offset.to_bits())
+}
+
+#[test]
+fn glyph_run_clusters_keep_layout_offsets_and_unspaced_glyphs() {
+    let text = "AV\u{200b} word اللّٰه كلمة لا more words";
+    let mut fonts = create_font_context();
+    let mut context = LayoutContext::<u8>::new();
+    let mut builder = context.style_run_builder(&mut fonts, text, 1.0, false);
+    let features = [parlance::FontFeature::new(parlance::Tag::new(b"liga"), 1)];
+    let style = TextStyle {
+        font_family: FontFamily::from(FONT_FAMILY_LIST),
+        letter_spacing: 0.75,
+        word_spacing: 3.0,
+        font_features: (&features).into(),
+        ..TextStyle::default()
+    };
+    let first = builder.push_style(style.clone());
+    let second = builder.push_style(TextStyle { brush: 1, ..style });
+    builder.push_style_run(first, ..1);
+    builder.push_style_run(second, 1..);
+    builder.push_inline_box(InlineBox {
+        kind: InlineBoxKind::OutOfFlow,
+        ..inline_box(0, text.find(" more").unwrap(), 5.0)
+    });
+    let mut layout = builder.build(text);
+    layout.break_all_lines(Some(144.0));
+    layout.align(Alignment::Justify, AlignmentOptions::default());
+
+    let mut saw_rtl_ligature = false;
+    let mut saw_style_split = false;
+    let mut saw_justified_space = false;
+    for line in layout.lines() {
+        let inline_min = line.metrics().inline_min_coord;
+        let mut expected = line
+            .positioned_visual_clusters()
+            .filter_map(|(cluster, offset)| {
+                cluster.glyphs().next()?;
+                let preceding = if cluster.is_rtl() && cluster.is_ligature_start() {
+                    cluster.glyphs().map(|glyph| glyph.advance).sum::<f32>() - cluster.advance()
+                } else {
+                    0.0
+                };
+                Some((cluster.path(), offset + inline_min - preceding))
+            });
+        let mut previous = None;
+        for item in line.items() {
+            let PositionedLayoutItem::GlyphRun(run) = item else {
+                continue;
+            };
+            let key = (run.run().index(), run.style_index());
+            saw_style_split |=
+                previous.is_some_and(|(index, style)| index == key.0 && style != key.1);
+            previous = Some(key);
+            let mut glyphs = run.glyphs();
+            for (cluster, offset) in run.positioned_glyph_clusters() {
+                let (path, expected_offset) = expected.next().expect("matching line cluster");
+                assert_eq!(cluster.path(), path, "glyph cluster visual order");
+                assert!(
+                    (offset - expected_offset).abs() < 0.001,
+                    "cluster offset at {path:?}"
+                );
+                assert_eq!(cluster.style_index(), run.style_index(), "glyph run style");
+                saw_rtl_ligature |= cluster.is_rtl() && cluster.is_ligature_start();
+                let mut unspaced_advance = 0.0;
+                for glyph in cluster.unspaced_glyphs() {
+                    let spaced = glyphs.next().expect("matching glyph");
+                    assert_eq!(glyph.id, spaced.id, "glyph order");
+                    unspaced_advance += glyph.advance;
+                    saw_justified_space |=
+                        cluster.is_space_or_nbsp() && spaced.advance - glyph.advance > 3.751;
+                }
+                assert!(
+                    (unspaced_advance - cluster.atom.advance()).abs() < 0.001,
+                    "raw shaped advance at {path:?}",
+                );
+            }
+            assert!(glyphs.next().is_none(), "all glyph run glyphs covered");
+        }
+        assert!(expected.next().is_none(), "all line glyphs covered");
+    }
+    assert!(
+        saw_rtl_ligature,
+        "fixture must exercise a right-to-left ligature"
+    );
+    assert!(
+        saw_style_split,
+        "fixture must split one shaped run into glyph runs"
+    );
+    assert!(saw_justified_space, "fixture must exercise justification");
 }
 
 #[test]
