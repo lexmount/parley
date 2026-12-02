@@ -201,6 +201,8 @@ pub(crate) struct LayoutData<B: Brush> {
     pub(crate) scale: f32,
     /// Whether metrics should be quantized to pixel boundaries
     pub(crate) quantize: bool,
+    /// Whether glyph positions and advances come from upright vertical shaping.
+    pub(crate) upright_vertical: bool,
     /// The `BiDi` base level
     pub(crate) base_level: BidiLevel,
     /// The length of the text in the layout
@@ -249,6 +251,7 @@ impl<B: Brush> Default for LayoutData<B> {
         Self {
             scale: 1.,
             quantize: true,
+            upright_vertical: false,
             base_level: BidiLevel::new(0),
             text_len: 0,
             width: 0.,
@@ -275,6 +278,7 @@ impl<B: Brush> LayoutData<B> {
     pub(crate) fn clear(&mut self) {
         self.scale = 1.;
         self.quantize = true;
+        self.upright_vertical = false;
         self.base_level = BidiLevel::new(0);
         self.text_len = 0;
         self.width = 0.;

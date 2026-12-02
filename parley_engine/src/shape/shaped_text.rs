@@ -273,6 +273,7 @@ impl ShapedText {
         font: &FontInstance,
         glyph_buffer: &harfrust::GlyphBuffer,
         normalized_coords: &[harfrust::NormalizedCoord],
+        upright_vertical: bool,
     ) {
         debug_assert_eq!(
             range.char_range.len(),
@@ -347,7 +348,7 @@ impl ShapedText {
         self.characters[characters_start].grapheme_start = true;
 
         let glyphs_start = self.glyphs.len();
-        if segment.bidi_level.is_ltr() {
+        if upright_vertical || segment.bidi_level.is_ltr() {
             process_shaped_clusters(
                 &mut self.shaped_clusters,
                 &mut self.glyphs,
@@ -356,6 +357,7 @@ impl ShapedText {
                 glyph_positions.iter(),
                 &self.characters,
                 characters_start,
+                upright_vertical,
             );
         } else {
             process_shaped_clusters(
@@ -366,6 +368,7 @@ impl ShapedText {
                 glyph_positions.iter().rev(),
                 &self.characters,
                 characters_start,
+                false,
             );
             // Reverse each cluster's glyphs, such that they are in paint order.
             //
@@ -452,6 +455,7 @@ fn process_shaped_clusters<'a>(
     glyph_positions: impl Iterator<Item = &'a harfrust::GlyphPosition>,
     characters: &[Character],
     characters_start: usize,
+    upright_vertical: bool,
 ) {
     struct Cluster {
         id: u32,
@@ -527,12 +531,20 @@ fn process_shaped_clusters<'a>(
             };
         }
 
+        let (inline_offset, block_offset, advance) = if upright_vertical {
+            (
+                -glyph_pos.y_offset,
+                -glyph_pos.x_offset,
+                -glyph_pos.y_advance,
+            )
+        } else {
+            (glyph_pos.x_offset, -glyph_pos.y_offset, glyph_pos.x_advance)
+        };
         let glyph = Glyph {
             id: glyph_info.glyph_id,
-            x: (glyph_pos.x_offset as f32) * scale_factor,
-            // Convert from font space (Y-up) to layout space (Y-down)
-            y: -(glyph_pos.y_offset as f32) * scale_factor,
-            advance: (glyph_pos.x_advance as f32) * scale_factor,
+            x: inline_offset as f32 * scale_factor,
+            y: block_offset as f32 * scale_factor,
+            advance: advance as f32 * scale_factor,
         };
         if cluster.glyphs == 0 && glyph.x == 0. && glyph.y == 0. {
             // Defer this potential zero-offset, single glyph cluster

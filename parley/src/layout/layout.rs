@@ -61,6 +61,11 @@ impl<B: Brush> Layout<B> {
         self.data.scale
     }
 
+    /// Whether this layout uses upright vertical shaping in logical coordinates.
+    pub fn is_upright_vertical(&self) -> bool {
+        self.data.upright_vertical
+    }
+
     /// Returns the style collection for the layout.
     pub fn styles(&self) -> &[Style<B>] {
         &self.data.styles

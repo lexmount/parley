@@ -42,6 +42,37 @@ fn position_key((cluster, offset): (crate::Cluster<'_, ()>, f32)) -> (crate::Clu
 }
 
 #[test]
+fn upright_vertical_shaping_synthesizes_inline_advances_for_proportional_text() {
+    let text = "iWi";
+    let mut fonts = create_font_context();
+    let mut context = LayoutContext::<()>::new();
+    for upright in [false, true, false] {
+        let mut builder = context.style_run_builder(&mut fonts, text, 1.0, false);
+        builder.set_upright_vertical(upright);
+        let style = builder.push_style(TextStyle {
+            font_family: FontFamily::from("Roboto"),
+            font_size: 32.0,
+            ..TextStyle::default()
+        });
+        builder.push_style_run(style, ..);
+        let mut layout = builder.build(text);
+        assert_eq!(layout.is_upright_vertical(), upright);
+        layout.break_all_lines(None);
+        let advances = layout
+            .get(0)
+            .unwrap()
+            .positioned_visual_clusters()
+            .map(|(cluster, offset)| (offset, cluster.advance()))
+            .collect::<alloc::vec::Vec<_>>();
+        if upright {
+            assert_eq!(advances, [(0.0, 32.0), (32.0, 32.0), (64.0, 32.0)]);
+        } else {
+            assert!(advances[0].1 < 16.0 && advances[1].1 > 24.0, "{advances:?}");
+        }
+    }
+}
+
+#[test]
 fn glyph_run_clusters_keep_layout_offsets_and_unspaced_glyphs() {
     let text = "AV\u{200b} word اللّٰه كلمة لا more words";
     let mut fonts = create_font_context();

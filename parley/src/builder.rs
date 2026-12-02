@@ -23,6 +23,7 @@ pub(crate) struct BuilderOptions<'a> {
     scale: f32,
     quantize: bool,
     base_direction: BaseDirection,
+    upright_vertical: bool,
     line_break_override: Option<&'a LineBreakOverrideFn>,
 }
 
@@ -32,6 +33,7 @@ impl BuilderOptions<'_> {
             scale,
             quantize,
             base_direction: BaseDirection::Auto,
+            upright_vertical: false,
             line_break_override: None,
         }
     }
@@ -96,6 +98,11 @@ impl<'b, B: Brush> RangedBuilder<'b, B> {
     /// The default is [`BaseDirection::Auto`], which infers the direction from the text.
     pub fn set_base_direction(&mut self, base_direction: BaseDirection) {
         self.options.base_direction = base_direction;
+    }
+
+    /// Use upright vertical glyphs and advances while keeping layout coordinates logical.
+    pub fn set_upright_vertical(&mut self, upright: bool) {
+        self.options.upright_vertical = upright;
     }
 
     /// Set the callback which will be called as a first provider of line breaking decisions.
@@ -217,6 +224,11 @@ impl<'b, B: Brush> StyleRunBuilder<'b, B> {
         self.options.base_direction = base_direction;
     }
 
+    /// Use upright vertical glyphs and advances while keeping layout coordinates logical.
+    pub fn set_upright_vertical(&mut self, upright: bool) {
+        self.options.upright_vertical = upright;
+    }
+
     /// Set the callback which will be called as a first provider of line breaking decisions.
     ///
     /// See [`LineBreakOverrideFn`] for more details.
@@ -335,6 +347,11 @@ impl<'b, B: Brush> TreeBuilder<'b, B> {
         self.options.base_direction = base_direction;
     }
 
+    /// Use upright vertical glyphs and advances while keeping layout coordinates logical.
+    pub fn set_upright_vertical(&mut self, upright: bool) {
+        self.options.upright_vertical = upright;
+    }
+
     /// Set the callback which will be called as a first provider of line breaking decisions.
     ///
     /// See [`LineBreakOverrideFn`] for more details.
@@ -398,6 +415,7 @@ fn build_into_layout<B: Brush>(
     layout.data.clear();
     layout.data.scale = options.scale;
     layout.data.quantize = options.quantize;
+    layout.data.upright_vertical = options.upright_vertical;
     layout.data.base_level = lcx.analysis.paragraph_level();
     layout.data.text_len = text.len();
 
@@ -421,6 +439,7 @@ fn build_into_layout<B: Brush>(
         .extend(lcx.style_table.iter().map(|s| s.as_layout_style()));
 
     {
+        lcx.scx.set_upright_vertical(options.upright_vertical);
         super::shape::shape_text(
             &lcx.rcx,
             fcx,
