@@ -653,7 +653,7 @@ fn collapsed_space_belongs_to_first_span() {
     layout.break_all_lines(None);
     assert_eq!(text, "aa bb");
 
-    let style_indices: Vec<u16> = layout
+    let style_indices: Vec<u32> = layout
         .get(0)
         .unwrap()
         .runs()

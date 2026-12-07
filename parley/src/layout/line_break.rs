@@ -127,7 +127,7 @@ struct LineBoxMetrics {
     /// inline boxes is treated as having zero height (an "invisible" line box).
     has_content: bool,
     /// The layout item and style of the last text atom added, whose boxes are already on the line.
-    last_text: (usize, u16),
+    last_text: (usize, u32),
 }
 
 /// Extents of one [independent aligned subtree] on the current line, measured from the subtree's
@@ -138,7 +138,7 @@ struct LineBoxMetrics {
 struct SubtreeExtents {
     /// Style index of the subtree root: `0` for the root span box, otherwise a style with
     /// `vertical-align: top | bottom`.
-    root: u16,
+    root: u32,
     /// The line-height expanded extents.
     ///
     /// The extents are in block flow direction; i.e., for horizontal text, these are vertical, and
@@ -204,7 +204,7 @@ impl Extents {
 }
 
 impl SubtreeExtents {
-    fn new(root: u16) -> Self {
+    fn new(root: u32) -> Self {
         Self {
             root,
             line_box: Extents::default(),
@@ -257,7 +257,7 @@ impl SubtreeHistory {
 
     /// Grow the subtree rooted at `root` to include a box whose baseline is `baseline_offset`
     /// above the subtree's baseline. Returns the subtree's new extents.
-    fn grow(&mut self, root: u16, baseline_offset: f32, metrics: BoxMetrics) -> SubtreeExtents {
+    fn grow(&mut self, root: u32, baseline_offset: f32, metrics: BoxMetrics) -> SubtreeExtents {
         let index = self.entries.iter().rposition(|s| s.root == root);
         let old = index.map(|i| self.entries[i]);
         let mut new = old.unwrap_or(SubtreeExtents::new(root));
@@ -316,7 +316,7 @@ impl LineBoxMetrics {
     #[inline]
     fn add_box(
         &mut self,
-        aligned_subtree_root: u16,
+        aligned_subtree_root: u32,
         baseline_offset: f32,
         metrics: BoxMetrics,
         subtrees: &mut SubtreeHistory,
@@ -344,15 +344,15 @@ impl LineBoxMetrics {
     /// not yet on the line.
     fn add_style(
         &mut self,
-        style_index: u16,
+        style_index: u32,
         style_metrics: &[StyleMetrics],
-        contributed: &mut Vec<u16>,
+        contributed: &mut Vec<u32>,
         subtrees: &mut SubtreeHistory,
     ) {
         let mut index = style_index;
         while !contributed.contains(&index) {
             contributed.push(index);
-            let Some(metrics) = style_metrics.get(usize::from(index)) else {
+            let Some(metrics) = style_metrics.get(index as usize) else {
                 return;
             };
             let span_box = BoxMetrics {
@@ -390,10 +390,10 @@ impl LineBoxMetrics {
         &mut self,
         item_idx: usize,
         run_idx: usize,
-        style_index: u16,
+        style_index: u32,
         characters: &[Character],
         data: &LayoutData<B>,
-        contributed: &mut Vec<u16>,
+        contributed: &mut Vec<u32>,
         subtrees: &mut SubtreeHistory,
     ) {
         self.has_content = true;
@@ -422,10 +422,10 @@ impl LineBoxMetrics {
         &mut self,
         item_idx: usize,
         run_idx: usize,
-        style_index: u16,
+        style_index: u32,
         characters: &[Character],
         data: &LayoutData<B>,
-        contributed: &mut Vec<u16>,
+        contributed: &mut Vec<u32>,
         subtrees: &mut SubtreeHistory,
     ) {
         self.last_text = (item_idx, style_index);
@@ -445,7 +445,7 @@ impl LineBoxMetrics {
                 }
             }
         }
-        let style = usize::from(style_index);
+        let style = style_index as usize;
         let shaped_run = &data.shaped_text.runs()[run_idx];
         let Some(run_box) = data.runs[run_idx]
             .run_box
@@ -465,7 +465,7 @@ impl LineBoxMetrics {
     /// `aligned_subtree_root`.
     fn add_inline_box(
         &mut self,
-        aligned_subtree_root: u16,
+        aligned_subtree_root: u32,
         baseline_offset: f32,
         ascent: f32,
         descent: f32,
@@ -620,7 +620,7 @@ pub struct BreakerState {
     /// Style indices whose span box has already been added to the current line (see
     /// [`LineBoxMetrics::add_style`]). Lives here rather than in [`LineState`] so that saving a
     /// line-breaking opportunity only records its length; reverting truncates it back.
-    contributed: Vec<u16>,
+    contributed: Vec<u32>,
     /// Extents of the aligned subtrees rooted at `top`/`bottom` spans on the current line. Like
     /// [`Self::contributed`], saving a line-breaking opportunity only records its length.
     subtrees: SubtreeHistory,
@@ -666,7 +666,7 @@ impl BreakerState {
         &mut self,
         atom: &Atom<'_>,
         next_x: f32,
-        style_index: u16,
+        style_index: u32,
         data: &LayoutData<B>,
         is_word_separator: bool,
     ) {
@@ -1569,7 +1569,7 @@ impl<'a, B: Brush> BreakLines<'a, B> {
         let mut bottom_height = box_metrics.line_relative_bottom_height;
         for subtree in &subtrees {
             let height = subtree.line_box.height();
-            match self.layout.data.styles[usize::from(subtree.root)]
+            match self.layout.data.styles[subtree.root as usize]
                 .vertical_align
                 .shift
             {
@@ -1590,7 +1590,7 @@ impl<'a, B: Brush> BreakLines<'a, B> {
         line.aligned_subtree_offsets.start = offsets.len() as u32;
         for subtree in &subtrees {
             let extents = subtree.line_box.or_zero();
-            let offset = match self.layout.data.styles[usize::from(subtree.root)]
+            let offset = match self.layout.data.styles[subtree.root as usize]
                 .vertical_align
                 .shift
             {

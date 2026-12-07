@@ -88,10 +88,10 @@ pub(crate) struct StyleMetrics {
     /// if there is none.
     ///
     /// [independent aligned subtree]: self#aligned-subtrees
-    pub(crate) aligned_subtree_root: u16,
+    pub(crate) aligned_subtree_root: u32,
     /// Style index of the parent span; always less than the span's own index, except for the
     /// root (index `0`), whose parent is `0`.
-    pub(crate) parent: u16,
+    pub(crate) parent: u32,
     /// The style's font size, against which `sub`/`super` of children are resolved.
     pub(crate) font_size: f32,
 }
@@ -137,7 +137,7 @@ pub(crate) fn resolve_style_metrics<B: Brush>(
             metrics.exact_baseline_offset = 0.;
             metrics.aligned_subtree_root = 0;
         } else {
-            let parent_index = usize::from(style.parent);
+            let parent_index = style.parent as usize;
             debug_assert!(
                 parent_index < index,
                 "style table must be ordered parent-first"
@@ -148,13 +148,13 @@ pub(crate) fn resolve_style_metrics<B: Brush>(
             } else {
                 0
             };
-            metrics.parent = parent_index as u16;
+            metrics.parent = style.parent;
             let parent = &out[parent_index];
             let align = style.vertical_align;
             if align.is_line_relative() {
                 metrics.baseline_offset = 0.;
                 metrics.exact_baseline_offset = 0.;
-                metrics.aligned_subtree_root = index as u16;
+                metrics.aligned_subtree_root = index as u32;
             } else {
                 let shift = shift_from_parent(align, metrics.over, metrics.under, parent);
                 metrics.exact_baseline_offset = parent.exact_baseline_offset + shift;
@@ -300,7 +300,7 @@ pub(crate) fn shift_from_parent(
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct InlineBoxPlacement {
     /// Style index of the aligned subtree root (see [`StyleMetrics::aligned_subtree_root`]).
-    pub(crate) aligned_subtree_root: u16,
+    pub(crate) aligned_subtree_root: u32,
     /// Offset of the box's baseline above the subtree root's baseline.
     pub(crate) baseline_offset: f32,
     /// Height of the box above its baseline.
@@ -318,14 +318,14 @@ pub(crate) struct InlineBoxPlacement {
 /// [`crate::Line::inline_box_top`]).
 pub(crate) fn inline_box_placement(
     inline_box: &InlineBox,
-    parent_style: u16,
+    parent_style: u32,
     style_metrics: &[StyleMetrics],
     quantize: bool,
 ) -> InlineBoxPlacement {
     let ascent = inline_box.baseline.unwrap_or(inline_box.height);
     let descent = inline_box.height - ascent;
     let parent = style_metrics
-        .get(usize::from(parent_style))
+        .get(parent_style as usize)
         .copied()
         .unwrap_or_default();
     let shift = shift_from_parent(inline_box.vertical_align, ascent, descent, &parent);

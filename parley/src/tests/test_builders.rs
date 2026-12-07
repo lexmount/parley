@@ -129,6 +129,40 @@ fn builders_apply_base_direction() {
     );
 }
 
+#[test]
+fn style_runs_keep_indices_above_u16_max() {
+    let mut fonts = create_font_context();
+    let mut context = LayoutContext::<ColorBrush>::new();
+    let text = "ab";
+    let style = TextStyle {
+        font_family: FontFamily::from(FONT_FAMILY_LIST),
+        ..TextStyle::default()
+    };
+    let mut builder = context.style_run_builder(&mut fonts, text, 1.0, true);
+    let first = builder.push_style(style.clone());
+    for _ in 0..u16::MAX {
+        builder.push_style(style.clone());
+    }
+    let last = builder.push_style(TextStyle {
+        line_height: LineHeight::Absolute(48.0),
+        ..style
+    });
+    builder.push_style_run(first, ..1);
+    builder.push_style_run(last, 1..);
+    let mut layout = builder.build(text);
+    layout.break_all_lines(None);
+
+    assert_eq!(last, u32::from(u16::MAX) + 1);
+    let line = layout.get(0).expect("one line");
+    assert_eq!(line.metrics().line_height, 48.0);
+    let styles = line
+        .runs()
+        .flat_map(|run| run.clusters())
+        .map(|cluster| cluster.style_index())
+        .collect::<Vec<_>>();
+    assert_eq!(styles, [first, last]);
+}
+
 /// Computes layout in various ways to ensure they all produce the same result.
 ///
 /// ```text

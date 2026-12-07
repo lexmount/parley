@@ -142,7 +142,7 @@ impl Shaper {
         text: &str,
         analysis: &Analysis,
         // TODO: rename to something like `user_data` (s.t. we don't assume it's a style per se).
-        char_style_indices: &[u16],
+        char_style_indices: &[u32],
         items: impl IntoIterator<Item = Item<'options>>,
         mut select_font: impl FontSelector,
         shaped_text: &mut ShapedText,
@@ -231,7 +231,7 @@ fn shape_segment(
     options: &ShapeOptions<'_>,
     select_font: &mut impl FontSelector,
     char_info: &[CharInfo],
-    char_style_indices: &[u16],
+    char_style_indices: &[u32],
     shaped_text: &mut ShapedText,
 ) -> Result<(), ()> {
     select_font.begin_segment(segment, options);

@@ -151,22 +151,21 @@ impl<'b, B: Brush> StyleRunBuilder<'b, B> {
     pub fn push_style<'family, 'settings>(
         &mut self,
         style: TextStyle<'family, 'settings, B>,
-    ) -> u16 {
+    ) -> u32 {
         let resolved = self
             .lcx
             .rcx
             .resolve_entire_style_set(self.fcx, &style, self.options.scale);
-        let style_index = self.lcx.style_table.len();
-        assert!(style_index <= u16::MAX as usize, "too many styles");
+        let style_index = u32::try_from(self.lcx.style_table.len()).expect("too many styles");
         self.lcx.style_table.push(resolved);
-        style_index as u16
+        style_index
     }
 
     /// Adds a style run referencing an entry from the style table.
     ///
     /// Runs must be contiguous and non-overlapping, and must cover
     /// `0..text.len()` once all runs have been added.
-    pub fn push_style_run(&mut self, style_index: u16, range: impl RangeBounds<usize>) {
+    pub fn push_style_run(&mut self, style_index: u32, range: impl RangeBounds<usize>) {
         let range = resolve_range(range, self.len);
         assert!(
             range.start == self.cursor,

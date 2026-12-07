@@ -34,7 +34,7 @@ pub(crate) struct RangedStyle<B: Brush> {
 /// Run that references a style in a shared style table.
 #[derive(Debug, Clone)]
 pub(crate) struct StyleRun {
-    pub(crate) style_index: u16,
+    pub(crate) style_index: u32,
     pub(crate) range: Range<usize>,
 }
 
@@ -407,7 +407,7 @@ pub(crate) enum ResolvedProperty<B: Brush> {
 pub(crate) struct ResolvedStyle<B: Brush> {
     /// Index in the style table of the style of the enclosing span (the root style refers to
     /// itself).
-    pub(crate) parent: u16,
+    pub(crate) parent: u32,
     /// `font-family`.
     pub(crate) font_family: Resolved<FamilyId>,
     /// Font size.

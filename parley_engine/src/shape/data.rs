@@ -15,7 +15,7 @@ use crate::shape::Whitespace;
 pub struct Character {
     pub text_byte_start: u32,
     /// Style index for this character.
-    pub style_index: u16,
+    pub style_index: u32,
     /// The whitespace class of this character.
     pub whitespace: Whitespace,
     /// Properties of this character.
@@ -155,7 +155,7 @@ pub struct ShapedCluster {
     pub(crate) chars_range: (u32, u32),
 
     /// Style index for this cluster.
-    pub style_index: u16,
+    pub style_index: u32,
 
     /// The index into the glyph array where this cluster's glyphs start.
     ///
