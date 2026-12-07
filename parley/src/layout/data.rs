@@ -111,7 +111,7 @@ pub(crate) struct LineData {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct AlignedSubtreeOffset {
     /// Style index of the subtree root (a span with `vertical-align: top | bottom`)
-    pub(crate) root: u16,
+    pub(crate) root: u32,
     /// Offset from the line's baseline to the subtree's baseline (positive upwards).
     pub(crate) baseline_offset: f32,
 }
@@ -122,7 +122,7 @@ impl LineData {
     pub(crate) fn aligned_subtree_offset(
         &self,
         offsets: &[AlignedSubtreeOffset],
-        root: u16,
+        root: u32,
     ) -> f32 {
         if root == 0 {
             return 0.;
@@ -312,7 +312,7 @@ impl<B: Brush> LayoutData<B> {
         shaped_run_idx: usize,
         run_style: &ResolvedStyle<B>,
         spacing: Spacing,
-        char_styles: &[u16],
+        char_styles: &[u32],
     ) {
         let shaped_run = &self.shaped_text.runs()[shaped_run_idx];
         debug_assert!(
@@ -333,15 +333,15 @@ impl<B: Brush> LayoutData<B> {
         let run_box = {
             let chars = shaped_run.range.char_range.clone();
             let first_style = char_styles[chars.start];
-            let line_height = self.styles[usize::from(first_style)].line_height;
+            let line_height = self.styles[first_style as usize].line_height;
 
-            let uniform_line_height = char_styles[chars].iter().all(|&s| {
-                s == first_style || self.styles[usize::from(s)].line_height == line_height
-            });
+            let uniform_line_height = char_styles[chars]
+                .iter()
+                .all(|&s| s == first_style || self.styles[s as usize].line_height == line_height);
 
             if uniform_line_height {
                 run_box_metrics(
-                    &self.styles[usize::from(first_style)],
+                    &self.styles[first_style as usize],
                     shaped_run,
                     self.quantize,
                 )

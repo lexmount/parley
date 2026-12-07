@@ -209,7 +209,7 @@ impl ShapedText {
     /// otherwise identical. This is not for public consumption!
     #[doc(hidden)]
     #[inline(always)]
-    pub fn remap_styles(&mut self, remap: &[u16]) {
+    pub fn remap_styles(&mut self, remap: &[u32]) {
         for character in self.characters.iter_mut() {
             character.style_index = remap[character.style_index as usize];
         }
@@ -269,7 +269,7 @@ impl ShapedText {
         segment: &Segment,
         options: &ShapeOptions<'_>,
         char_info: &[CharInfo],
-        char_style_indices: &[u16],
+        char_style_indices: &[u32],
         font: &FontInstance,
         glyph_buffer: &harfrust::GlyphBuffer,
         normalized_coords: &[harfrust::NormalizedCoord],

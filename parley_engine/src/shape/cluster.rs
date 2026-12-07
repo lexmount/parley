@@ -61,7 +61,7 @@ pub struct Char {
     pub contributes_to_shaping: bool,
     /// Indexes into the list of styles for the containing text run, to find the style applicable
     /// to this character.
-    pub style_index: u16,
+    pub style_index: u32,
 }
 
 /// Whitespace class of a character.
@@ -245,7 +245,7 @@ impl CharCluster {
 
     /// Returns the primary style index for the cluster.
     #[inline(always)]
-    pub fn style_index(&self) -> u16 {
+    pub fn style_index(&self) -> u32 {
         self.chars[0].style_index
     }
 
@@ -392,7 +392,7 @@ impl CharCluster {
     #[inline]
     pub(crate) fn fill(
         &mut self,
-        chars: impl Iterator<Item = (char, CharInfo, u16)>,
+        chars: impl Iterator<Item = (char, CharInfo, u32)>,
         code_unit_offset_in_string: &mut usize,
     ) {
         // Reset cluster but keep allocation

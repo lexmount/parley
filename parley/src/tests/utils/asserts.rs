@@ -28,9 +28,9 @@ fn canonicalize_layout_data<B: Brush>(layout_data: &LayoutData<B>) -> LayoutData
             .iter()
             .position(|existing| *existing == style)
         {
-            remap.push(index as u16);
+            remap.push(index as u32);
         } else {
-            let index = canonical_styles.len() as u16;
+            let index = canonical_styles.len() as u32;
             canonical_styles.push(style);
             canonical_metrics.push(metrics);
             remap.push(index);

@@ -152,7 +152,7 @@ impl LayoutAccessibility {
                     add_span(update, parent_node, last_id, last_node);
                 }
 
-                let mut prev_style_index: Option<u16> = None;
+                let mut prev_style_index: Option<u32> = None;
                 let mut span_text = String::new();
                 let mut character_lengths = Vec::new();
                 let mut span_offset = 0.0;

@@ -168,7 +168,7 @@ impl<'a, B: Brush> Cluster<'a, B> {
     ///
     /// See also [`Self::style_index`].
     pub fn style(&self) -> &'a Style<B> {
-        &self.run.layout.styles()[usize::from(self.style_index())]
+        &self.run.layout.styles()[self.style_index() as usize]
     }
 
     /// Returns the style index of the character this cluster represents.
@@ -176,7 +176,7 @@ impl<'a, B: Brush> Cluster<'a, B> {
     /// All of the cluster's glyphs share this style.
     ///
     /// See also [`Self::style`].
-    pub fn style_index(&self) -> u16 {
+    pub fn style_index(&self) -> u32 {
         self.first_character().style_index
     }
 

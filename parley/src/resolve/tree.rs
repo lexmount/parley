@@ -12,10 +12,10 @@ use super::{Brush, ResolvedProperty, ResolvedStyle, StyleRun};
 struct StyleTreeNode<B: Brush> {
     parent: Option<usize>,
     style: ResolvedStyle<B>,
-    style_id: Option<u16>,
+    style_id: Option<u32>,
     /// The style's id when it is used for whitespace that wrapping is allowed after, which differs
     /// from `style_id` only for spans that disable wrapping.
-    wrappable_style_id: Option<u16>,
+    wrappable_style_id: Option<u32>,
 }
 
 /// A collapsible whitespace sequence that has not been committed yet.
@@ -191,7 +191,7 @@ impl<B: Brush> TreeStyleBuilder<B> {
     }
 
     /// The style table index of the span that text is currently being pushed into.
-    pub(crate) fn resolve_current_style_id(&mut self) -> u16 {
+    pub(crate) fn resolve_current_style_id(&mut self) -> u32 {
         self.resolve_style_id(self.current_span)
     }
 
@@ -202,7 +202,7 @@ impl<B: Brush> TreeStyleBuilder<B> {
     }
 
     /// Appends already white space processed `text` to the buffer with the given style.
-    fn commit_styled_text(&mut self, style_index: u16, text: &str) {
+    fn commit_styled_text(&mut self, style_index: u32, text: &str) {
         let start = self.text.len();
         self.text.push_str(text);
         match self.style_runs.last_mut() {
@@ -220,7 +220,7 @@ impl<B: Brush> TreeStyleBuilder<B> {
     /// The index of `span`'s style in the style table, adding it (and any ancestors that have not
     /// yet been added) to the table if necessary. Ancestors are added first so that a style's
     /// parent always has a lower index than the style itself.
-    fn resolve_style_id(&mut self, span: usize) -> u16 {
+    fn resolve_style_id(&mut self, span: usize) -> u32 {
         if let Some(style_id) = self.tree[span].style_id {
             return style_id;
         }
@@ -235,15 +235,14 @@ impl<B: Brush> TreeStyleBuilder<B> {
         style_id
     }
 
-    fn push_style(&mut self, style: ResolvedStyle<B>) -> u16 {
-        let style_id = self.style_table.len();
-        assert!(style_id <= u16::MAX as usize, "too many styles");
+    fn push_style(&mut self, style: ResolvedStyle<B>) -> u32 {
+        let style_id = u32::try_from(self.style_table.len()).expect("too many styles");
         self.style_table.push(style);
-        style_id as u16
+        style_id
     }
 
     /// The index of `span`'s style with wrapping enabled, adding it to the table if necessary.
-    fn resolve_wrappable_style_id(&mut self, span: usize) -> u16 {
+    fn resolve_wrappable_style_id(&mut self, span: usize) -> u32 {
         if self.tree[span].style.text_wrap_mode == TextWrapMode::Wrap {
             return self.resolve_style_id(span);
         }
@@ -252,7 +251,7 @@ impl<B: Brush> TreeStyleBuilder<B> {
         }
         // Materialise the span itself first so the wrappable variant shares its parent.
         let span_id = self.resolve_style_id(span);
-        let mut style = self.style_table[usize::from(span_id)].clone();
+        let mut style = self.style_table[span_id as usize].clone();
         style.text_wrap_mode = TextWrapMode::Wrap;
         let style_id = self.push_style(style);
         self.tree[span].wrappable_style_id = Some(style_id);

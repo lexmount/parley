@@ -51,7 +51,7 @@ use crate::{LineHeight, OverflowWrap, TextWrapMode, VerticalAlign, WhiteSpaceCol
 pub struct Style<B: Brush> {
     /// Index of the style of the enclosing span in [`Layout::styles`]. The root style (index 0)
     /// refers to itself.
-    pub(crate) parent: u16,
+    pub(crate) parent: u32,
     /// Brush for drawing glyphs.
     pub brush: B,
     /// Underline decoration.
