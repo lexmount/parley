@@ -916,6 +916,7 @@ mod tests {
         let items = [Item {
             char_end: text.chars().count().try_into().unwrap(),
             options: ShapeOptions {
+                upright_vertical: false,
                 font_size: 32.0,
                 language: None,
                 features: &[],

@@ -151,6 +151,7 @@ pub(crate) fn shape_text<'a, B: Brush>(
                 if style_index != item_style_index {
                     let style = &styles[style_index as usize];
                     split = !nearly_eq(style.font_size, item_style.font_size)
+                        || style.upright_vertical != item_style.upright_vertical
                         || style.locale != item_style.locale
                         || style.font_variations != item_style.font_variations
                         || style.font_features != item_style.font_features
@@ -170,6 +171,7 @@ pub(crate) fn shape_text<'a, B: Brush>(
                 char_end: char_end as u32,
                 options: ShapeOptions {
                     language: item_style.locale,
+                    upright_vertical: item_style.upright_vertical,
                     font_size: item_style.font_size,
                     features: &style_features[item_style_index as usize],
                     variations: rcx.variations(item_style.font_variations).unwrap_or(&[]),

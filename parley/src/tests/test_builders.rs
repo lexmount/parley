@@ -265,6 +265,7 @@ fn create_root_style() -> TextStyle<'static, 'static, ColorBrush> {
         vertical_align: VerticalAlign::BASELINE,
         word_spacing: 2.,
         letter_spacing: 1.5,
+        upright_vertical: false,
         word_break: WordBreak::BreakAll,
         line_break: LineBreak::Loose,
         overflow_wrap: OverflowWrap::Anywhere,

@@ -205,6 +205,7 @@ impl ResolveContext {
             vertical_align: raw_style.vertical_align.scale(scale),
             word_spacing: raw_style.word_spacing * scale,
             letter_spacing: raw_style.letter_spacing * scale,
+            upright_vertical: raw_style.upright_vertical,
             word_break: raw_style.word_break,
             line_break: raw_style.line_break,
             overflow_wrap: raw_style.overflow_wrap,
@@ -438,6 +439,7 @@ pub(crate) struct ResolvedStyle<B: Brush> {
     pub(crate) word_spacing: f32,
     /// Extra spacing between letters.
     pub(crate) letter_spacing: f32,
+    pub(crate) upright_vertical: bool,
     /// Control over where words can wrap.
     pub(crate) word_break: WordBreak,
     /// Strictness of line-breaking rules.
@@ -518,6 +520,7 @@ impl<B: Brush> ResolvedStyle<B> {
 
     pub(crate) fn as_layout_style(&self) -> layout::Style<B> {
         layout::Style {
+            upright_vertical: self.upright_vertical,
             parent: self.parent,
             brush: self.brush.clone(),
             underline: self.underline.as_layout_decoration(&self.brush),

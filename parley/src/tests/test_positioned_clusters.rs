@@ -247,3 +247,36 @@ fn long_single_run_positions_preserve_fractional_advances() {
     }
     assert_eq!(count, text.len(), "all long-run clusters must be returned");
 }
+
+#[test]
+fn upright_shaping_splits_a_single_script_without_affecting_neighboring_runs() {
+    let mut fonts = create_font_context();
+    let mut context = LayoutContext::<()>::new();
+    let text = "iWiiWi";
+    let mut builder = context.style_run_builder(&mut fonts, text, 1.0, false);
+    let style = TextStyle {
+        font_family: FontFamily::from("Roboto"),
+        font_size: 32.0,
+        ..TextStyle::default()
+    };
+    let sideways = builder.push_style(style.clone());
+    let upright = builder.push_style(TextStyle {
+        upright_vertical: true,
+        ..style
+    });
+    builder.push_style_run(sideways, ..2);
+    builder.push_style_run(upright, 2..4);
+    builder.push_style_run(sideways, 4..);
+    let mut layout = builder.build(text);
+    layout.break_all_lines(None);
+    let advances = layout
+        .get(0)
+        .unwrap()
+        .positioned_visual_clusters()
+        .map(|(cluster, _)| cluster.advance())
+        .collect::<alloc::vec::Vec<_>>();
+    assert!(advances[0] < 16.0 && advances[1] > 24.0, "{advances:?}");
+    assert_eq!(&advances[2..4], &[32.0, 32.0]);
+    assert_eq!(advances[4], advances[1]);
+    assert_eq!(advances[5], advances[0]);
+}

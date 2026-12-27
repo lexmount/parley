@@ -52,6 +52,8 @@ pub struct Style<B: Brush> {
     /// Index of the style of the enclosing span in [`Layout::styles`]. The root style (index 0)
     /// refers to itself.
     pub(crate) parent: u32,
+    /// Whether glyphs were shaped top to bottom with vertical font metrics.
+    pub upright_vertical: bool,
     /// Brush for drawing glyphs.
     pub brush: B,
     /// Underline decoration.

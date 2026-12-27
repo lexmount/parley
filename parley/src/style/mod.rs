@@ -324,6 +324,9 @@ pub struct TextStyle<'family, 'settings, B: Brush> {
     pub word_spacing: f32,
     /// Extra spacing between letters.
     pub letter_spacing: f32,
+    /// Use vertical font metrics and glyph substitutions for this upright run.
+    /// Advances remain on the logical inline axis. Sideways runs use normal shaping.
+    pub upright_vertical: bool,
     /// Control over where words can wrap.
     pub word_break: WordBreak,
     /// Strictness of line-breaking rules.
@@ -360,6 +363,7 @@ impl<B: Brush> Default for TextStyle<'static, 'static, B> {
             vertical_align: VerticalAlign::default(),
             word_spacing: 0.0,
             letter_spacing: 0.0,
+            upright_vertical: false,
             word_break: WordBreak::default(),
             line_break: LineBreak::default(),
             overflow_wrap: OverflowWrap::default(),

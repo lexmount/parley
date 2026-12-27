@@ -5,9 +5,13 @@
 
 use alloc::vec::Vec;
 use core::mem;
-use harfrust::ShapeOptions as HarfShapeOptions;
+use harfrust::{
+    GlyphId, ShapeOptions as HarfShapeOptions,
+    font::{BuiltinFontFuncs, FontFuncs},
+};
 use linebender_resource_handle::{Blob, FontData};
 use parlance::{FontFeature, FontVariation, Language};
+use skrifa::raw::TableProvider;
 
 use crate::{
     Analysis, CharInfo, ShapedText,
@@ -25,6 +29,8 @@ use crate::{
 pub struct ShapeOptions<'a> {
     /// The font size to shape the item with.
     pub font_size: f32,
+    /// Shape top to bottom and return advances along the logical inline axis.
+    pub upright_vertical: bool,
     /// The language to shape the item with.
     pub language: Option<Language>,
     /// The font features to shape the item with.
@@ -252,7 +258,10 @@ fn shape_segment(
     let char_cluster = &mut scx.char_cluster;
 
     // Shaping inputs that are constant over the segment.
-    let direction = if segment.bidi_level.is_rtl() {
+    let upright_vertical = options.upright_vertical;
+    let direction = if upright_vertical {
+        harfrust::Direction::TopToBottom
+    } else if segment.bidi_level.is_rtl() {
         harfrust::Direction::RightToLeft
     } else {
         harfrust::Direction::LeftToRight
@@ -352,13 +361,20 @@ fn shape_segment(
             buffer.set_language(lang.clone());
         }
 
-        let glyph_buffer = harf_shaper.shape(
-            buffer,
-            HarfShapeOptions::new()
-                .plan(Some(shaper_plan))
-                .features(&scx.features)
-                .point_size(Some(options.font_size)),
-        );
+        let shape_options = HarfShapeOptions::new()
+            .plan(Some(shaper_plan))
+            .features(&scx.features)
+            .point_size(Some(options.font_size));
+        let glyph_buffer = if upright_vertical && font_ref.vmtx().is_err() {
+            let mut synthesized = SynthesizedVerticalMetrics {
+                em: font_ref
+                    .head()
+                    .map_or(1000, |head| i32::from(head.units_per_em())),
+            };
+            harf_shaper.shape(buffer, shape_options.font_funcs(Some(&mut synthesized)))
+        } else {
+            harf_shaper.shape(buffer, shape_options)
+        };
 
         shaped_text.push_run(
             text,
@@ -370,6 +386,7 @@ fn shape_segment(
             font,
             &glyph_buffer,
             harf_shaper.coords(),
+            upright_vertical,
         );
 
         // Replace buffer to reuse allocation in the next run.
@@ -427,6 +444,22 @@ fn shape_segment(
     }
 
     Ok(())
+}
+
+/// Center upright glyphs in a one-em cell when the font has no vertical metrics.
+struct SynthesizedVerticalMetrics {
+    em: i32,
+}
+
+impl FontFuncs for SynthesizedVerticalMetrics {
+    fn advance_height(&mut self, _: &BuiltinFontFuncs<'_>, _: GlyphId) -> i32 {
+        -self.em
+    }
+
+    fn vertical_origin(&mut self, builtin: &BuiltinFontFuncs<'_>, glyph: GlyphId) -> (i32, i32) {
+        let (x, y) = builtin.vertical_origin(glyph);
+        (x, y + (self.em + builtin.advance_height(glyph)) / 2)
+    }
 }
 
 #[inline]
