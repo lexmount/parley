@@ -6,8 +6,11 @@
 use core::ops::Range;
 
 use alloc::vec::Vec;
+#[cfg(all(feature = "libm", not(feature = "std")))]
+#[allow(unused_imports, reason = "The no_std MSRV needs CoreFloat for round")]
+use core_maths::CoreFloat;
 use parlance::{BidiLevel, NormalizedCoord};
-use skrifa::MetadataProvider;
+use skrifa::{MetadataProvider, raw::TableProvider};
 
 use crate::{
     CharInfo, FontInstance, Glyph,
@@ -273,7 +276,6 @@ impl ShapedText {
         font: &FontInstance,
         glyph_buffer: &harfrust::GlyphBuffer,
         normalized_coords: &[harfrust::NormalizedCoord],
-        upright_vertical: bool,
     ) {
         debug_assert_eq!(
             range.char_range.len(),
@@ -303,14 +305,18 @@ impl ShapedText {
                 index
             });
 
-        let metrics = {
+        let (metrics, synthesize_height) = {
             let font = &self.fonts[font_index];
             let font_ref =
                 skrifa::FontRef::from_index(font.font.data.as_ref(), font.font.index).unwrap();
-            skrifa::metrics::Metrics::new(
+            let metrics = skrifa::metrics::Metrics::new(
                 &font_ref,
                 skrifa::prelude::Size::new(options.font_size),
                 normalized_coords,
+            );
+            (
+                metrics,
+                options.upright_vertical && font_ref.vmtx().is_err(),
             )
         };
         let units_per_em = metrics.units_per_em as f32;
@@ -348,7 +354,17 @@ impl ShapedText {
         self.characters[characters_start].grapheme_start = true;
 
         let glyphs_start = self.glyphs.len();
-        if upright_vertical || segment.bidi_level.is_ltr() {
+        if options.upright_vertical || segment.bidi_level.is_ltr() {
+            // Fonts without vmtx use the pixel height of the font as in Blink.
+            // Native vertical advances and zero-advance marks remain untouched.
+            let axis = if options.upright_vertical {
+                GlyphAxis::Upright {
+                    fallback_height: synthesize_height
+                        .then(|| font_metrics.ascent.round() + font_metrics.descent.round()),
+                }
+            } else {
+                GlyphAxis::Horizontal
+            };
             process_shaped_clusters(
                 &mut self.shaped_clusters,
                 &mut self.glyphs,
@@ -357,7 +373,7 @@ impl ShapedText {
                 glyph_positions.iter(),
                 &self.characters,
                 characters_start,
-                upright_vertical,
+                axis,
             );
         } else {
             process_shaped_clusters(
@@ -368,7 +384,7 @@ impl ShapedText {
                 glyph_positions.iter().rev(),
                 &self.characters,
                 characters_start,
-                false,
+                GlyphAxis::Horizontal,
             );
             // Reverse each cluster's glyphs, such that they are in paint order.
             //
@@ -430,6 +446,12 @@ pub struct ShapedRun {
     pub font_metrics: FontMetrics,
 }
 
+#[derive(Clone, Copy)]
+enum GlyphAxis {
+    Horizontal,
+    Upright { fallback_height: Option<f32> },
+}
+
 /// Processes shaped glyphs from `HarfRust` and converts them into `ShapedCluster` and `Glyph`.
 ///
 /// # Parameters
@@ -455,7 +477,7 @@ fn process_shaped_clusters<'a>(
     glyph_positions: impl Iterator<Item = &'a harfrust::GlyphPosition>,
     characters: &[Character],
     characters_start: usize,
-    upright_vertical: bool,
+    axis: GlyphAxis,
 ) {
     struct Cluster {
         id: u32,
@@ -531,20 +553,22 @@ fn process_shaped_clusters<'a>(
             };
         }
 
-        let (inline_offset, block_offset, advance) = if upright_vertical {
-            (
-                -glyph_pos.y_offset,
-                -glyph_pos.x_offset,
-                -glyph_pos.y_advance,
-            )
-        } else {
-            (glyph_pos.x_offset, -glyph_pos.y_offset, glyph_pos.x_advance)
-        };
-        let glyph = Glyph {
-            id: glyph_info.glyph_id,
-            x: inline_offset as f32 * scale_factor,
-            y: block_offset as f32 * scale_factor,
-            advance: advance as f32 * scale_factor,
+        let glyph = match axis {
+            GlyphAxis::Horizontal => Glyph {
+                id: glyph_info.glyph_id,
+                x: glyph_pos.x_offset as f32 * scale_factor,
+                y: -(glyph_pos.y_offset as f32) * scale_factor,
+                advance: glyph_pos.x_advance as f32 * scale_factor,
+            },
+            GlyphAxis::Upright { fallback_height } => Glyph {
+                id: glyph_info.glyph_id,
+                x: -(glyph_pos.y_offset as f32) * scale_factor,
+                y: -(glyph_pos.x_offset as f32) * scale_factor,
+                advance: match fallback_height {
+                    Some(height) if glyph_pos.y_advance != 0 => height,
+                    _ => -(glyph_pos.y_advance as f32) * scale_factor,
+                },
+            },
         };
         if cluster.glyphs == 0 && glyph.x == 0. && glyph.y == 0. {
             // Defer this potential zero-offset, single glyph cluster

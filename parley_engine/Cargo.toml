@@ -15,13 +15,14 @@ all-features = true
 [features]
 default = ["std"]
 std = ["fontique/std", "harfrust/std", "parlance/std", "parley_emoji/std", "skrifa/std"]
-libm = ["fontique/libm", "harfrust/libm", "skrifa/libm"]
+libm = ["dep:core_maths", "fontique/libm", "harfrust/libm", "skrifa/libm"]
 bytemuck = ["fontique/bytemuck", "parlance/bytemuck"]
 # Enables dictionary-based line and word breaking for complex scripts (CJK, Thai, Khmer, Lao, Myanmar).
 # When disabled, a lightweight segmenter is used that falls back to character-level breaks for those scripts.
 complex-scripts = []
 
 [dependencies]
+core_maths = { version = "0.1.1", optional = true }
 fontique = { workspace = true }
 parlance = { workspace = true }
 parley_data = { workspace = true, features = ["baked"] }

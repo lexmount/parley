@@ -276,7 +276,11 @@ fn upright_shaping_splits_a_single_script_without_affecting_neighboring_runs() {
         .map(|(cluster, _)| cluster.advance())
         .collect::<alloc::vec::Vec<_>>();
     assert!(advances[0] < 16.0 && advances[1] > 24.0, "{advances:?}");
-    assert_eq!(&advances[2..4], &[32.0, 32.0]);
+    let line = layout.get(0).unwrap();
+    let run = line.runs().next().unwrap();
+    let metrics = run.font_metrics();
+    let height = metrics.ascent.round() + metrics.descent.round();
+    assert_eq!(&advances[2..4], &[height, height]);
     assert_eq!(advances[4], advances[1]);
     assert_eq!(advances[5], advances[0]);
 }
